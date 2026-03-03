@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Study Planner</title>
+    
+    <!-- Tailwind CSS per al disseny adaptatiu -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- FontAwesome per a les icones (Papereres, Carpetes, etc.) -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f1f5f9; /* Fons gris suau (no blanc) */
+            color: #1e293b;
+            min-height: 100vh;
+        }
+
+        /* Barra de desplaçament personalitzada */
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 6px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: #f1f1f1;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 10px;
+        }
+
+        /* Capa fosca per als modals */
+        .modal-overlay {
+            background-color: rgba(15, 23, 42, 0.6);
+            backdrop-filter: blur(8px);
+        }
+
+        /* Targeta de calendari lateral */
+        .day-card {
+            background: white;
+            border-radius: 16px;
+            width: 75px;
+            text-align: center;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+            overflow: hidden;
+            border: 1px solid #e2e8f0;
+        }
+        .day-card-month {
+            background: #ef4444;
+            color: white;
+            font-size: 11px;
+            font-weight: 800;
+            text-transform: uppercase;
+            padding: 4px 0;
+        }
+        .day-card-number {
+            font-size: 28px;
+            font-weight: 800;
+            color: #1e293b;
+            line-height: 1.2;
+            padding: 6px 0;
+        }
+
+        /* Estils per a les carpetes d'assignatures */
+        .folder-card {
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+            background: white;
+        }
+        .folder-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 12px 20px -5px rgba(0, 0, 0, 0.1);
+        }
+
+        .subject-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            display: inline-block;
+        }
+
+        /* Botó d'esborrar (brossa) visible en fer hover */
+        .btn-delete-hover {
+            opacity: 0.3;
+            transition: all 0.2s ease;
+        }
+        .group:hover .btn-delete-hover {
+            opacity: 1;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="app" class="max-w-6xl mx-auto p-4 md:p-10">
+        
+        <!-- Capçalera -->
+        <header class="mb-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
+            <div class="flex gap-6 items-center">
+                <div id="dailyCalendar" class="day-card flex-shrink-0">
+                    <div id="calMonth" class="day-card-month">---</div>
+                    <div id="calDay" class="day-card-number">--</div>
+                </div>
+                
+                <div>
+                    <h1 class="text-4xl font-black text-slate-900 tracking-tight">Study<span class="text-indigo-600">Planner</span></h1>
+                    <p class="text-slate-500 font-medium">El teu espai d'estudi personal</p>
+                </div>
+            </div>
+            
+            <div class="flex gap-3 self-end md:self-auto flex-wrap justify-end">
+                <button onclick="openModal('notesModal')" class="bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 px-5 py-2.5 rounded-2xl transition-all flex items-center gap-2 shadow-sm font-semibold">
+                    <i class="fas fa-graduation-cap text-purple-500"></i> Notes
+                </button>
+                <button onclick="openModal('subjectModal')" class="bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 px-5 py-2.5 rounded-2xl transition-all flex items-center gap-2 shadow-sm font-semibold">
+                    <i class="fas fa-folder-plus text-indigo-500"></i> Nova Carpeta
+                </button>
+                <button onclick="openModal('taskModal')" class="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-2xl transition-all flex items-center gap-2 shadow-lg shadow-indigo-200 font-bold">
+                    <i class="fas fa-plus"></i> Afegir Tasca
+                </button>
+            </div>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+            
+            <!-- Barra Lateral: Filtres i Assignatures -->
+            <aside class="lg:col-span-3 space-y-6">
+                <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-200">
+                    <h2 class="font-bold text-slate-900 mb-5 flex items-center gap-2">
+                        <i class="fas fa-filter text-indigo-500"></i> Assignatures
+                    </h2>
+                    <div id="subjectFilters" class="space-y-1.5">
+                        <!-- Es genera per JS -->
+                    </div>
+                </div>
+            </aside>
+
+            <!-- Secció Principal: Tasques -->
+            <main class="lg:col-span-9 space-y-6">
+                <div class="flex items-center justify-between px-2">
+                    <h2 id="currentFilterTitle" class="text-2xl font-extrabold text-slate-800">Totes les tasques</h2>
+                    <span id="taskCount" class="bg-indigo-100 text-indigo-600 text-sm font-bold px-4 py-1.5 rounded-full">0 pendents</span>
+                </div>
+
+                <div id="tasksContainer" class="space-y-4">
+                    <!-- Es genera per JS -->
+                </div>
+
+                <!-- Estat buit -->
+                <div id="emptyState" class="hidden flex flex-col items-center justify-center py-24 bg-white/50 rounded-3xl border-2 border-dashed border-slate-200 text-slate-400">
+                    <div class="bg-white p-6 rounded-full shadow-inner mb-4">
+                        <i class="fas fa-check-double text-4xl opacity-20"></i>
+                    </div>
+                    <p class="font-medium text-center">No hi ha tasques aquí.<br><span class="text-xs">Comença creant una carpeta i afegint deures!</span></p>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <!-- MODAL: GESTIÓ DE NOTES (CARPETES) -->
+    <div id="notesModal" class="fixed inset-0 modal-overlay z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-slate-50 rounded-3xl w-full max-w-5xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+            <div class="p-8 border-b border-slate-200 flex justify-between items-center bg-white">
+                <div>
+                    <h3 class="text-2xl font-black text-slate-900 flex items-center gap-3">
+                        <i class="fas fa-chart-line text-purple-600"></i> Qualificacions
+                    </h3>
+                    <p class="text-sm text-slate-500">Les teves notes per assignatura</p>
+                </div>
+                <div class="flex gap-3">
+                    <button onclick="openModal('addGradeModal')" class="bg-purple-600 hover:bg-purple-700 text-white px-5 py-2.5 rounded-xl transition-all flex items-center gap-2 font-bold shadow-md">
+                        <i class="fas fa-plus-circle"></i> Afegir Nota
+                    </button>
+                    <button onclick="closeModal('notesModal')" class="bg-slate-100 text-slate-500 hover:bg-slate-200 p-2.5 rounded-xl transition-all">
+                        <i class="fas fa-times text-lg"></i>
+                    </button>
+                </div>
+            </div>
+            
+            <div id="notesContent" class="flex-1 overflow-y-auto p-8 custom-scrollbar">
+                <div id="foldersContainer" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+                <div id="notesEmptyState" class="hidden flex flex-col items-center justify-center py-20 text-slate-400 bg-white rounded-3xl border border-slate-200">
+                    <i class="fas fa-layer-group text-5xl mb-4 opacity-10"></i>
+                    <p class="font-medium text-center">Crea una carpeta i afegeix notes<br>per veure el seguiment.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL: FORMULARI NOVA NOTA -->
+    <div id="addGradeModal" class="fixed inset-0 modal-overlay z-[60] hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl w-full max-w-md shadow-2xl overflow-hidden">
+            <div class="p-6 border-b border-slate-100 flex justify-between items-center">
+                <h3 class="text-xl font-bold">Nova Nota</h3>
+                <button onclick="closeModal('addGradeModal')" class="text-slate-400 hover:text-slate-600"><i class="fas fa-times"></i></button>
+            </div>
+            <form id="gradeForm" class="p-8 space-y-5">
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Selecciona Carpeta</label>
+                    <select id="gradeSubject" required class="w-full px-4 py-3 border-2 border-slate-100 rounded-2xl bg-slate-50 outline-none focus:border-purple-500 transition-all"></select>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Activitat / Examen</label>
+                    <input type="text" id="gradeName" required class="w-full px-4 py-3 border-2 border-slate-100 rounded-2xl bg-slate-50 focus:border-purple-500 outline-none transition-all" placeholder="Ex: Parcial Tema 1">
+                </div>
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Nota (0-10)</label>
+                        <input type="number" step="0.1" min="0" max="10" id="gradeValue" required class="w-full px-4 py-3 border-2 border-slate-100 rounded-2xl bg-slate-50 focus:border-purple-500 outline-none transition-all" placeholder="9.5">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Data</label>
+                        <input type="date" id="gradeDate" required class="w-full px-4 py-3 border-2 border-slate-100 rounded-2xl bg-slate-50 focus:border-purple-500 outline-none transition-all">
+                    </div>
+                </div>
+                <button type="submit" class="w-full py-4 bg-purple-600 text-white rounded-2xl hover:bg-purple-700 font-bold shadow-xl shadow-purple-200 transition-all mt-4">
+                    Guardar Nota
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL: NOVA ASSIGNATURA (CARPETA) -->
+    <div id="subjectModal" class="fixed inset-0 modal-overlay z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl w-full max-w-md shadow-2xl overflow-hidden">
+            <div class="p-6 border-b border-slate-100 flex justify-between items-center">
+                <h3 class="text-xl font-bold">Nova Assignatura</h3>
+                <button onclick="closeModal('subjectModal')" class="text-slate-400 hover:text-slate-600"><i class="fas fa-times"></i></button>
+            </div>
+            <form id="subjectForm" class="p-8 space-y-5">
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Nom de l'assignatura</label>
+                    <input type="text" id="subjName" required class="w-full px-4 py-3 border-2 border-slate-100 rounded-2xl bg-slate-50 focus:border-indigo-500 outline-none transition-all" placeholder="Ex: Història">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Color identificatiu</label>
+                    <input type="color" id="subjColor" class="h-14 w-full rounded-2xl cursor-pointer border-2 border-slate-100 bg-white p-1" value="#6366f1">
+                </div>
+                <button type="submit" class="w-full py-4 bg-indigo-600 text-white rounded-2xl hover:bg-indigo-700 font-bold shadow-lg shadow-indigo-100 transition-all mt-4">Crear Carpeta</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL: NOVA TASCA -->
+    <div id="taskModal" class="fixed inset-0 modal-overlay z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl w-full max-w-md shadow-2xl overflow-hidden">
+            <div class="p-6 border-b border-slate-100 flex justify-between items-center">
+                <h3 class="text-xl font-bold">Nova Tasca</h3>
+                <button onclick="closeModal('taskModal')" class="text-slate-400 hover:text-slate-600"><i class="fas fa-times"></i></button>
+            </div>
+            <form id="taskForm" class="p-8 space-y-5">
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Descripció</label>
+                    <input type="text" id="taskTitle" required class="w-full px-4 py-3 border-2 border-slate-100 rounded-2xl bg-slate-50 focus:border-indigo-500 outline-none transition-all" placeholder="Ex: Fer exercicis pàg. 45">
+                </div>
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Tipus</label>
+                        <select id="taskType" class="w-full px-4 py-3 border-2 border-slate-100 rounded-2xl bg-slate-50 outline-none focus:border-indigo-500 transition-all">
+                            <option value="deures">Deures</option>
+                            <option value="examen">Examen</option>
+                            <option value="projecte">Projecte</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Data límit</label>
+                        <input type="date" id="taskDate" required class="w-full px-4 py-3 border-2 border-slate-100 rounded-2xl bg-slate-50 focus:border-indigo-500 outline-none transition-all">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Assignatura</label>
+                    <select id="taskSubject" required class="w-full px-4 py-3 border-2 border-slate-100 rounded-2xl bg-slate-50 outline-none focus:border-indigo-500 transition-all"></select>
+                </div>
+                <button type="submit" class="w-full py-4 bg-indigo-600 text-white rounded-2xl hover:bg-indigo-700 font-bold shadow-lg shadow-indigo-100 transition-all mt-4">Afegir a la llista</button>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        // --- GESTIÓ DE DADES (LocalStorage) ---
+        let subjects = JSON.parse(localStorage.getItem('study_planner_v2_subjects')) || [];
+        let tasks = JSON.parse(localStorage.getItem('study_planner_v2_tasks')) || [];
+        let grades = JSON.parse(localStorage.getItem('study_planner_v2_grades')) || [];
+        let currentFilter = 'all';
+
+        function save() {
+            localStorage.setItem('study_planner_v2_subjects', JSON.stringify(subjects));
+            localStorage.setItem('study_planner_v2_tasks', JSON.stringify(tasks));
+            localStorage.setItem('study_planner_v2_grades', JSON.stringify(grades));
+        }
+
+        // --- INICIALITZACIÓ ---
+        function init() {
+            const now = new Date();
+            const months = ["GEN", "FEB", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OCT", "NOV", "DES"];
+            document.getElementById('calMonth').innerText = months[now.getMonth()];
+            document.getElementById('calDay').innerText = now.getDate();
+            
+            renderSubjects();
+            renderTasks();
+            updateSelects();
+            renderGrades();
+        }
+
+        // --- FUNCIONS UI ---
+        function openModal(id) {
+            const el = document.getElementById(id);
+            el.classList.remove('hidden');
+            el.classList.add('flex');
+        }
+        function closeModal(id) {
+            document.getElementById(id).classList.add('hidden');
+            document.getElementById(id).classList.remove('flex');
+        }
+
+        // --- LÒGICA D'ASSIGNATURES ---
+        document.getElementById('subjectForm').onsubmit = (e) => {
+            e.preventDefault();
+            const newSub = {
+                id: Date.now().toString(),
+                name: document.getElementById('subjName').value,
+                color: document.getElementById('subjColor').value
+            };
+            subjects.push(newSub);
+            save();
+            renderSubjects();
+            updateSelects();
+            closeModal('subjectModal');
+            e.target.reset();
+        };
+
+        function deleteSubject(id) {
+            if(confirm("Si esborres la carpeta, es perdran totes les tasques i notes associades. Vols continuar?")) {
+                subjects = subjects.filter(s => s.id !== id);
+                tasks = tasks.filter(t => t.subjectId !== id);
+                grades = grades.filter(g => g.subjectId !== id);
+                if (currentFilter === id) currentFilter = 'all';
+                save();
+                renderSubjects();
+                renderTasks();
+                renderGrades();
+                updateSelects();
+            }
+        }
+
+        function renderSubjects() {
+            const container = document.getElementById('subjectFilters');
+            let html = `
+                <button onclick="setFilter('all')" class="w-full text-left p-4 rounded-2xl transition-all flex items-center justify-between group ${currentFilter === 'all' ? 'bg-indigo-600 text-white font-bold shadow-lg' : 'hover:bg-slate-100 text-slate-600'}">
+                    <span class="flex items-center gap-3"><i class="fas fa-layer-group"></i> Totes</span>
+                    <span class="text-xs ${currentFilter === 'all' ? 'bg-indigo-500' : 'bg-slate-200'} px-2 py-0.5 rounded-full">${tasks.length}</span>
+                </button>
+            `;
+            
+            subjects.forEach(s => {
+                const count = tasks.filter(t => t.subjectId === s.id).length;
+                html += `
+                    <div class="flex items-center group relative">
+                        <button onclick="setFilter('${s.id}')" class="flex-1 text-left p-4 rounded-l-2xl transition-all flex items-center justify-between ${currentFilter === s.id ? 'bg-indigo-600 text-white font-bold shadow-lg' : 'hover:bg-slate-100 text-slate-600'}">
+                            <span class="flex items-center gap-3">
+                                <span class="subject-dot" style="background:${currentFilter === s.id ? 'white' : s.color}"></span> 
+                                <span class="truncate max-w-[120px]">${s.name}</span>
+                            </span>
+                            <span class="text-xs ${currentFilter === s.id ? 'bg-indigo-500' : 'bg-slate-200'} px-2 py-0.5 rounded-full">${count}</span>
+                        </button>
+                        <button onclick="deleteSubject('${s.id}')" class="p-4 bg-slate-50 text-slate-300 hover:text-red-600 hover:bg-red-50 rounded-r-2xl transition-all opacity-0 group-hover:opacity-100">
+                            <i class="fas fa-trash-alt"></i>
+                        </button>
+                    </div>
+                `;
+            });
+            container.innerHTML = html;
+        }
+
+        function setFilter(id) {
+            currentFilter = id;
+            const sub = subjects.find(s => s.id === id);
+            document.getElementById('currentFilterTitle').innerText = sub ? sub.name : "Totes les tasques";
+            renderSubjects();
+            renderTasks();
+        }
+
+        // --- LÒGICA DE TASQUES ---
+        document.getElementById('taskForm').onsubmit = (e) => {
+            e.preventDefault();
+            if(subjects.length === 0) {
+                alert("Primer has de crear una carpeta d'assignatura!");
+                return;
+            }
+            tasks.push({
+                id: Date.now().toString(),
+                title: document.getElementById('taskTitle').value,
+                date: document.getElementById('taskDate').value,
+                type: document.getElementById('taskType').value,
+                subjectId: document.getElementById('taskSubject').value
+            });
+            save();
+            renderTasks();
+            renderSubjects(); 
+            closeModal('taskModal');
+            e.target.reset();
+        };
+
+        function deleteTask(id) {
+            tasks = tasks.filter(t => t.id !== id);
+            save();
+            renderTasks();
+            renderSubjects();
+        }
+
+        function renderTasks() {
+            const container = document.getElementById('tasksContainer');
+            const empty = document.getElementById('emptyState');
+            let filtered = currentFilter === 'all' ? tasks : tasks.filter(t => t.subjectId === currentFilter);
+            
+            container.innerHTML = "";
+            if (filtered.length === 0) {
+                empty.classList.remove('hidden');
+            } else {
+                empty.classList.add('hidden');
+                filtered.sort((a,b) => new Date(a.date) - new Date(b.date)).forEach(t => {
+                    const s = subjects.find(sub => sub.id === t.subjectId) || { name: 'Sense Carpeta', color: '#cbd5e1' };
+                    container.innerHTML += `
+                        <div class="bg-white p-5 rounded-3xl border border-slate-100 flex justify-between items-center shadow-sm hover:shadow-md transition-all group">
+                            <div class="flex items-center gap-5">
+                                <div class="w-2 h-10 rounded-full" style="background:${s.color}"></div>
+                                <div>
+                                    <h4 class="font-bold text-slate-800 text-lg">${t.title}</h4>
+                                    <p class="text-sm text-slate-400 font-medium flex items-center gap-3">
+                                        <span><i class="far fa-calendar-alt text-indigo-400 mr-1"></i> ${formatDate(t.date)}</span>
+                                        <span class="px-2 py-0.5 rounded-md bg-slate-100 text-[10px] tracking-wider text-slate-500 font-black uppercase">${t.type}</span>
+                                    </p>
+                                </div>
+                            </div>
+                            <button onclick="deleteTask('${t.id}')" class="w-10 h-10 rounded-2xl flex items-center justify-center text-slate-200 hover:text-red-500 hover:bg-red-50 transition-all opacity-0 group-hover:opacity-100">
+                                <i class="fas fa-trash-alt text-lg"></i>
+                            </button>
+                        </div>
+                    `;
+                });
+            }
+            document.getElementById('taskCount').innerText = `${filtered.length} pendents`;
+        }
+
+        // --- LÒGICA DE QUALIFICACIONS ---
+        document.getElementById('gradeForm').onsubmit = (e) => {
+            e.preventDefault();
+            grades.push({
+                id: Date.now().toString(),
+                subjectId: document.getElementById('gradeSubject').value,
+                name: document.getElementById('gradeName').value,
+                value: parseFloat(document.getElementById('gradeValue').value),
+                date: document.getElementById('gradeDate').value
+            });
+            save();
+            renderGrades();
+            closeModal('addGradeModal');
+            e.target.reset();
+        };
+
+        function deleteGrade(id) {
+            grades = grades.filter(g => g.id !== id);
+            save();
+            renderGrades();
+        }
+
+        function renderGrades() {
+            const container = document.getElementById('foldersContainer');
+            const empty = document.getElementById('notesEmptyState');
+            container.innerHTML = "";
+            
+            if (subjects.length === 0 || grades.length === 0) {
+                empty.classList.remove('hidden');
+                return;
+            }
+            empty.classList.add('hidden');
+
+            subjects.forEach(s => {
+                const subGrades = grades.filter(g => g.subjectId === s.id);
+                if (subGrades.length === 0) return;
+
+                const average = subGrades.reduce((acc, curr) => acc + curr.value, 0) / subGrades.length;
+                
+                let gradesHtml = subGrades.map(g => `
+                    <div class="group flex items-center justify-between p-3 bg-slate-50 rounded-2xl border border-transparent hover:border-slate-100 hover:bg-white transition-all">
+                        <div class="flex-1">
+                            <h5 class="text-xs font-bold text-slate-700 truncate pr-2">${g.name}</h5>
+                            <span class="text-[9px] text-slate-400 font-semibold">${formatDate(g.date)}</span>
+                        </div>
+                        <div class="flex items-center gap-3">
+                            <span class="text-sm font-black ${g.value >= 5 ? 'text-green-600' : 'text-red-500'} bg-white px-2 py-1 rounded-lg shadow-sm border border-slate-50">${g.value.toFixed(1)}</span>
+                            <button onclick="deleteGrade('${g.id}')" class="btn-delete-hover text-slate-300 hover:text-red-500">
+                                <i class="fas fa-trash-alt text-xs"></i>
+                            </button>
+                        </div>
+                    </div>
+                `).join('');
+
+                container.innerHTML += `
+                    <div class="folder-card rounded-3xl overflow-hidden border border-slate-200 flex flex-col h-full">
+                        <div class="p-4 flex items-center justify-between" style="background: ${s.color}15; border-bottom: 3px solid ${s.color}">
+                            <div class="flex items-center gap-3 overflow-hidden">
+                                <div class="p-2 rounded-xl bg-white shadow-sm flex-shrink-0"><i class="fas fa-folder text-lg" style="color: ${s.color}"></i></div>
+                                <div class="overflow-hidden">
+                                    <h4 class="font-black text-slate-800 text-sm leading-tight truncate">${s.name}</h4>
+                                    <p class="text-[10px] text-slate-500 font-bold">Mitjana: ${average.toFixed(2)}</p>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="p-4 space-y-2 bg-white flex-1 custom-scrollbar overflow-y-auto max-h-[300px]">
+                            ${gradesHtml}
+                        </div>
+                    </div>
+                `;
+            });
+        }
+
+        // --- AUXILIARS ---
+        function updateSelects() {
+            const html = subjects.length > 0 
+                ? subjects.map(s => `<option value="${s.id}">${s.name}</option>`).join('')
+                : `<option value="">Crea una carpeta primer</option>`;
+            document.getElementById('taskSubject').innerHTML = html;
+            document.getElementById('gradeSubject').innerHTML = html;
+        }
+
+        function formatDate(d) {
+            if(!d) return "--";
+            const date = new Date(d);
+            return date.toLocaleDateString('ca-ES', { day: '2-digit', month: 'short' });
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>
